@@ -319,7 +319,8 @@ def test_empty_configuration_rejected_and_repr_redacted():
     assert "admin-one" not in repr(Settings.from_env(ENV))
 
 
-EXTENSION = "chrome-extension://aoeneaphimjaglnbhnikiemlblcenfhe"
+EXTENSION = "chrome-extension://" + "abcdefghijklmnop" * 2
+OTHER_EXTENSION = "chrome-extension://" + "p" * 32
 
 
 def chrome_check(host):
@@ -336,7 +337,8 @@ def chrome_check(host):
     }
 
 
-async def test_persprotect_extension_skips_own_hosts_only(client_for):
+@pytest.mark.parametrize("origin", [EXTENSION, OTHER_EXTENSION])
+async def test_persprotect_extension_skips_own_hosts_only(client_for, origin):
     seen = []
 
     def handler(request):
@@ -346,7 +348,7 @@ async def test_persprotect_extension_skips_own_hosts_only(client_for):
     async with client_for(handler) as client:
         for host in ("persprotect.com", "www.persprotect.com", "A.B.PersProtect.com."):
             result = await client.post(
-                "/v1/systemone", headers={"Origin": EXTENSION}, json=chrome_check(host)
+                "/v1/systemone", headers={"Origin": origin}, json=chrome_check(host)
             )
             assert result.status_code == 200
             assert result.headers["x-persprotect-skip"] == "first-party"
@@ -370,20 +372,47 @@ async def test_persprotect_extension_skips_own_hosts_only(client_for):
         {"host": "persprotect.com"},
     ],
 )
-async def test_persprotect_other_states_are_forwarded(client_for, host):
+@pytest.mark.parametrize("origin", [EXTENSION, OTHER_EXTENSION])
+async def test_persprotect_other_states_are_forwarded(client_for, host, origin):
     async with client_for(lambda req: response(body=b"forwarded")) as client:
         result = await client.post(
-            "/v1/systemone", headers={"Origin": EXTENSION}, json=chrome_check(host)
+            "/v1/systemone", headers={"Origin": origin}, json=chrome_check(host)
         )
         assert result.content == b"forwarded"
 
 
-async def test_persprotect_original_client_and_question_required(client_for):
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Origin": EXTENSION + "a"},
+        {"Origin": EXTENSION[:-1]},
+        {"Origin": EXTENSION + "/"},
+        {"Origin": "chrome-extension://" + "q" * 32},
+        {"Origin": "https://persprotect.com"},
+        {"Origin": "null"},
+        {"Origin": EXTENSION, **AUTH},
+        [("Origin", EXTENSION), ("Origin", OTHER_EXTENSION)],
+    ],
+)
+async def test_persprotect_requires_anonymous_request_with_one_chrome_origin(client_for, headers):
+    async with client_for(lambda req: response(body=b"forwarded")) as client:
+        result = await client.post(
+            "/v1/systemone", headers=headers, json=chrome_check("persprotect.com")
+        )
+        assert result.content == b"forwarded"
+
+
+async def test_persprotect_requires_exact_question(client_for):
     async with client_for(lambda req: response(body=b"forwarded")) as client:
         data = chrome_check("persprotect.com")
-        for headers in ({}, {"Origin": EXTENSION + "a"}, {"Origin": EXTENSION, **AUTH}):
-            result = await client.post("/v1/systemone", headers=headers, json=data)
+        different = chrome_check("persprotect.com")
+        different["questions"]["risk"]["instructions"] = "A different question"
+        for path, body in (
+            ("/v1/systemone?test=1", data),
+            ("/v1/systemone", different),
+            ("/v1/systemone", {**data, "model": "other"}),
+            ("/v1/systemone", {**data, "extra": True}),
+        ):
+            result = await client.post(path, headers={"Origin": EXTENSION}, json=body)
             assert result.content == b"forwarded"
-        data["questions"]["risk"]["instructions"] = "A different question"
-        result = await client.post("/v1/systemone", headers={"Origin": EXTENSION}, json=data)
-        assert result.content == b"forwarded"

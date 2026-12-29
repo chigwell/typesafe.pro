@@ -2,7 +2,9 @@
 
 import re
 
-ORIGIN = b"chrome-extension://aoeneaphimjaglnbhnikiemlblcenfhe"
+# Unpacked installs have path-dependent IDs. Origin only selects the anonymous
+# request format here and must never be treated as proof of identity.
+CHROME_ORIGIN = re.compile(rb"chrome-extension://[a-p]{32}")
 QUESTIONS = {
     "risk": {
         "type": "choice",
@@ -21,7 +23,9 @@ def skip_hostname_check(scope, data):
         return False
     headers = scope["headers"]
     origins = [v for k, v in headers if k.lower() == b"origin"]
-    if origins != [ORIGIN] or any(k.lower() == b"authorization" for k, _ in headers):
+    if len(origins) != 1 or not CHROME_ORIGIN.fullmatch(origins[0]):
+        return False
+    if any(k.lower() == b"authorization" for k, _ in headers):
         return False
     host = data["state"]
     return (
