@@ -14,11 +14,12 @@ import asyncpg
 import httpx
 from redis.exceptions import RedisError
 from starlette.requests import ClientDisconnect, Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
 
 from .auth import authenticate, bearer, client_ip, digest
 from .config import MAX_BODY_BYTES
 from .payload import CAPTURE_BYTES, estimate_tokens, inspect_response, usage_tokens, valid_response
+from .persprotect import skip_hostname_check
 from .scheduler import Rejected
 from .telemetry import new_event
 from .transport import ProxyResponse, upstream_request
@@ -197,7 +198,17 @@ class ProxyEndpoint:
             event["estimated_tokens"] = estimate_tokens(body)
             content = bytes(body)
             del body
-            validate_body(content)
+            if skip_hostname_check(scope, validate_body(content)):
+                # Keep admission controls, but do not queue or bill model work.
+                event.update(status=200, error_code="", estimated_tokens=0, usage_tokens=0)
+                return await JSONResponse(
+                    {
+                        "model": "persprotect-local-policy",
+                        "answers": {"risk": {"type": "choice", "choice": "safe"}},
+                        "usage": {"input_tokens": 0, "output_tokens": 0},
+                    },
+                    headers={"Cache-Control": "no-store", "X-PersProtect-Skip": "first-party"},
+                )(scope, receive, tracked_send)
             stage = "dispatch"
             watcher = asyncio.create_task(disconnected())
             work = asyncio.create_task(dispatch(content))

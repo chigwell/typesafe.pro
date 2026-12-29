@@ -317,3 +317,73 @@ def test_empty_configuration_rejected_and_repr_redacted():
     assert "client-one" not in repr(Settings.from_env(ENV))
     assert "master-one" not in repr(Settings.from_env(ENV))
     assert "admin-one" not in repr(Settings.from_env(ENV))
+
+
+EXTENSION = "chrome-extension://aoeneaphimjaglnbhnikiemlblcenfhe"
+
+
+def chrome_check(host):
+    return {
+        "model": "jev-latest",
+        "state": host,
+        "questions": {
+            "risk": {
+                "type": "choice",
+                "instructions": "Does this hostname suggest phishing or malware?",
+                "criteria": {"safe": "No clear threat", "unsafe": "Likely phishing or malware"},
+            }
+        },
+    }
+
+
+async def test_persprotect_extension_skips_own_hosts_only(client_for):
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return response()
+
+    async with client_for(handler) as client:
+        for host in ("persprotect.com", "www.persprotect.com", "A.B.PersProtect.com."):
+            result = await client.post(
+                "/v1/systemone", headers={"Origin": EXTENSION}, json=chrome_check(host)
+            )
+            assert result.status_code == 200
+            assert result.headers["x-persprotect-skip"] == "first-party"
+            assert result.json()["answers"]["risk"]["choice"] == "safe"
+            assert result.json()["usage"] == {"input_tokens": 0, "output_tokens": 0}
+    assert not seen
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "fakepersprotect.com",
+        "persprotect.com.example.org",
+        "other.org/persprotect.com",
+        ".persprotect.com",
+        "www..persprotect.com",
+        "https://persprotect.com",
+        "persprotect.com@other.org",
+        "persprotect.com\n",
+        "xn--persprotect-abc.com",
+        {"host": "persprotect.com"},
+    ],
+)
+async def test_persprotect_other_states_are_forwarded(client_for, host):
+    async with client_for(lambda req: response(body=b"forwarded")) as client:
+        result = await client.post(
+            "/v1/systemone", headers={"Origin": EXTENSION}, json=chrome_check(host)
+        )
+        assert result.content == b"forwarded"
+
+
+async def test_persprotect_original_client_and_question_required(client_for):
+    async with client_for(lambda req: response(body=b"forwarded")) as client:
+        data = chrome_check("persprotect.com")
+        for headers in ({}, {"Origin": EXTENSION + "a"}, {"Origin": EXTENSION, **AUTH}):
+            result = await client.post("/v1/systemone", headers=headers, json=data)
+            assert result.content == b"forwarded"
+        data["questions"]["risk"]["instructions"] = "A different question"
+        result = await client.post("/v1/systemone", headers={"Origin": EXTENSION}, json=data)
+        assert result.content == b"forwarded"

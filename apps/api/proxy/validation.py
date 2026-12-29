@@ -113,3 +113,4 @@ def validate_body(body):
                     path + [index],
                     "Expected string, object or array",
                 )
+    return data

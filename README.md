@@ -219,3 +219,12 @@ Schema errors include the first failing field as a `details.path` array and a
 `Retry-After` header. They retain CORS, `X-Request-ID`, and `Cache-Control: no-store`
 headers and appear under their own error codes in the admin dashboard. Early
 route rejections have client tier `unknown` because authentication was skipped.
+
+### PersProtect Chrome integration
+
+For the production PersProtect Chrome extension's exact anonymous hostname
+question only, persprotect.com and its DNS subdomains receive a local
+`safe` choice with `X-PersProtect-Skip: first-party`, zero tokens and no
+model call. This is a client policy exception, not a model assessment.
+Normal request validation and admission limits still apply. Other clients,
+questions, lookalike domains and arbitrary URL strings are forwarded as usual.
