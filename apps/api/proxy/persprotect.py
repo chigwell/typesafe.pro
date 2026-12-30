@@ -12,8 +12,10 @@ QUESTIONS = {
         "criteria": {"safe": "No clear threat", "unsafe": "Likely phishing or malware"},
     }
 }
+# Only the main domain admits subdomains. GitHub Pages is shared hosting.
 FIRST_PARTY = re.compile(
-    r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*persprotect\.com\.?",
+    r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*persprotect\.com\.?"
+    r"|pers-protect\.github\.io\.?",
     re.IGNORECASE | re.ASCII,
 )
 

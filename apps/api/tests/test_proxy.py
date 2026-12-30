@@ -346,7 +346,13 @@ async def test_persprotect_extension_skips_own_hosts_only(client_for, origin):
         return response()
 
     async with client_for(handler) as client:
-        for host in ("persprotect.com", "www.persprotect.com", "A.B.PersProtect.com."):
+        for host in (
+            "persprotect.com",
+            "www.persprotect.com",
+            "A.B.PersProtect.com.",
+            "pers-protect.github.io",
+            "Pers-Protect.GitHub.IO.",
+        ):
             result = await client.post(
                 "/v1/systemone", headers={"Origin": origin}, json=chrome_check(host)
             )
@@ -362,6 +368,12 @@ async def test_persprotect_extension_skips_own_hosts_only(client_for, origin):
     [
         "fakepersprotect.com",
         "persprotect.com.example.org",
+        "github.io",
+        "other.github.io",
+        "sub.pers-protect.github.io",
+        "pers-protect.github.io.example.org",
+        "fakepers-protect.github.io",
+        "pers-protect.github.io/PersProtect/privacy/",
         "other.org/persprotect.com",
         ".persprotect.com",
         "www..persprotect.com",

@@ -223,7 +223,8 @@ route rejections have client tier `unknown` because authentication was skipped.
 ### PersProtect Chrome integration
 
 For the PersProtect Chrome extension's exact anonymous hostname question,
-persprotect.com and its DNS subdomains receive a local
+persprotect.com, its DNS subdomains and the exact host pers-protect.github.io
+(including the privacy policy) receive a local
 `safe` choice with `X-PersProtect-Skip: first-party`, zero tokens and no
 model call. Both store and unpacked builds work regardless of extension ID.
 The proxy requires a single Chrome extension Origin and the exact request
